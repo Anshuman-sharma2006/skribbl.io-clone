@@ -29,6 +29,7 @@ type BackgroundDoodle = {
 function App() {
   const session = useGameSession();
   const getPublicRooms = session.getPublicRooms;
+  const leaveRoom = session.leaveRoom;
   const [backgroundDoodles] = useState<BackgroundDoodle[]>(() =>
     Array.from({ length: 20 }, (_, id) => ({
       id,
@@ -102,6 +103,11 @@ function App() {
     setPlayerName(name);
     await session.joinRoom(roomId, name);
   };
+
+  const handleReturnToRoomScreen = useCallback(() => {
+    setHasEnteredName(true);
+    leaveRoom();
+  }, [leaveRoom]);
 
   return (
     <div className="app-shell">
@@ -217,7 +223,7 @@ function App() {
               messages={session.messages}
               drawingActions={session.drawingActions}
               remainingSeconds={session.remainingSeconds}
-              onLeaveRoom={session.leaveRoom}
+              onLeaveRoom={handleReturnToRoomScreen}
               onChooseWord={session.chooseWord}
               onGuess={session.sendGuess}
               onChat={session.sendChat}

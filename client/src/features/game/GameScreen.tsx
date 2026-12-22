@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import {
+  ArrowLeft,
   Check,
   Clock3,
   CloudRain,
@@ -123,18 +124,19 @@ export function GameScreen({
       : 'Waiting for the word…';
   const gameWinner = gameOver?.winner;
   const winnerName = gameOver?.leaderboard[0]?.playerName ?? 'Everyone';
-  const createRoomAction = player?.isHost ? (
+  const isHost = player?.isHost ?? false;
+  const resultAction = (
     <div className="result-actions">
       <button
         className="result-action result-action--primary"
         type="button"
         onClick={onLeaveRoom}
       >
-        <DoorOpen size={16} />
-        Create a new room
+        {isHost ? <DoorOpen size={16} /> : <ArrowLeft size={16} />}
+        {isHost ? 'Create a new room' : 'Back to room screen'}
       </button>
     </div>
-  ) : null;
+  );
 
   async function pickWord(word: string) {
     setWordError(null);
@@ -379,7 +381,7 @@ export function GameScreen({
                 ))}
               </div>
               <p className="winner-signoff">Take a screenshot. Your friends will want proof.</p>
-              {createRoomAction}
+              {resultAction}
             </section>
             <p className="winner-footer">DOODLE CLUB <span>·</span> ONE VERY WELL-EARNED CROWN</p>
           </div>
@@ -420,7 +422,7 @@ export function GameScreen({
                 ))}
               </div>
               <p className="loser-signoff">Every great comeback starts with a questionable drawing.</p>
-              {createRoomAction}
+              {resultAction}
             </section>
             <p className="loser-footer">DOODLE CLUB <span>·</span> THE NEXT MASTERPIECE IS YOURS</p>
           </div>
