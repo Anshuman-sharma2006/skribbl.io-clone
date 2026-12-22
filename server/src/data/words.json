@@ -1,0 +1,50 @@
+{
+  "animals": [
+    "cat",
+    "dog",
+    "elephant",
+    "giraffe",
+    "lion",
+    "penguin",
+    "turtle",
+    "rabbit",
+    "horse",
+    "monkey"
+  ],
+  "objects": [
+    "chair",
+    "table",
+    "lamp",
+    "phone",
+    "camera",
+    "bicycle",
+    "umbrella",
+    "clock",
+    "key",
+    "book"
+  ],
+  "actions": [
+    "running",
+    "dancing",
+    "swimming",
+    "sleeping",
+    "cooking",
+    "reading",
+    "jumping",
+    "singing",
+    "laughing",
+    "fishing"
+  ],
+  "places": [
+    "school",
+    "hospital",
+    "airport",
+    "beach",
+    "mountain",
+    "castle",
+    "library",
+    "park",
+    "zoo",
+    "forest"
+  ]
+}
