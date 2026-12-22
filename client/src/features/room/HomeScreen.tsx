@@ -16,10 +16,12 @@ import type { PublicRoom, RoomSettings } from '../../types/game';
 interface HomeScreenProps {
   connection: 'connecting' | 'connected' | 'reconnecting' | 'offline';
   playerName: string;
+  initiallyEnteredName: boolean;
   rooms: PublicRoom[];
   roomsLoading: boolean;
   roomsError: string | null;
   onPlayerNameChange: (name: string) => void;
+  onNameEntered: () => void;
   onRefreshRooms: () => void;
   onCreateRoom: (name: string, settings: RoomSettings) => Promise<void>;
   onJoinRoom: (name: string, roomId: string) => Promise<void>;
@@ -42,15 +44,17 @@ function getErrorMessage(error: unknown): string {
 export function HomeScreen({
   connection,
   playerName,
+  initiallyEnteredName,
   rooms,
   roomsLoading,
   roomsError,
   onPlayerNameChange,
+  onNameEntered,
   onRefreshRooms,
   onCreateRoom,
   onJoinRoom,
 }: HomeScreenProps) {
-  const [hasEnteredName, setHasEnteredName] = useState(false);
+  const [hasEnteredName, setHasEnteredName] = useState(initiallyEnteredName);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [joinCode, setJoinCode] = useState(
     new URLSearchParams(window.location.search).get('room')?.toUpperCase() ?? '',
@@ -77,6 +81,7 @@ export function HomeScreen({
     const name = playerName.trim();
     if (!name) return;
     onPlayerNameChange(name);
+    onNameEntered();
     setHasEnteredName(true);
   }
 

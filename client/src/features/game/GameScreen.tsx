@@ -2,7 +2,9 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import {
   Check,
   Clock3,
+  CloudRain,
   Crown,
+  DoorOpen,
   Eraser,
   Flame,
   Lightbulb,
@@ -32,6 +34,7 @@ interface GameScreenProps {
   messages: ChatMessage[];
   drawingActions: DrawingAction[];
   remainingSeconds: number | null;
+  onLeaveRoom: () => void;
   onChooseWord: (word: string) => Promise<void>;
   onGuess: (text: string) => Promise<void>;
   onChat: (text: string) => Promise<void>;
@@ -62,6 +65,17 @@ const colors = [
 ];
 
 const playerColors = ['lavender', 'coral', 'mint', 'sunshine', 'blue'];
+const winnerConfetti = Array.from({ length: 44 }, (_, index) => ({
+  left: `${(index * 37) % 101}%`,
+  animationDelay: `${-((index * 19) % 45) / 10}s`,
+  animationDuration: `${4 + (index % 5)}s`,
+}));
+const loserParticles = Array.from({ length: 32 }, (_, index) => ({
+  left: `${(index * 53) % 101}%`,
+  animationDelay: `${-((index * 17) % 48) / 10}s`,
+  animationDuration: `${6 + (index % 5)}s`,
+  fontSize: `${11 + (index % 5) * 3}px`,
+}));
 
 export function GameScreen({
   room,
@@ -74,6 +88,7 @@ export function GameScreen({
   messages,
   drawingActions,
   remainingSeconds,
+  onLeaveRoom,
   onChooseWord,
   onGuess,
   onChat,
@@ -106,6 +121,20 @@ export function GameScreen({
     : gameState?.wordLength
       ? ' _ '.repeat(gameState.wordLength).trim()
       : 'Waiting for the word…';
+  const gameWinner = gameOver?.winner;
+  const winnerName = gameOver?.leaderboard[0]?.playerName ?? 'Everyone';
+  const createRoomAction = player?.isHost ? (
+    <div className="result-actions">
+      <button
+        className="result-action result-action--primary"
+        type="button"
+        onClick={onLeaveRoom}
+      >
+        <DoorOpen size={16} />
+        Create a new room
+      </button>
+    </div>
+  ) : null;
 
   async function pickWord(word: string) {
     setWordError(null);
@@ -322,19 +351,94 @@ export function GameScreen({
       )}
 
       {gameOver && (
-        <div className="modal-backdrop" role="presentation">
-          <section className="result-modal result-modal--winner" role="dialog" aria-modal="true" aria-labelledby="game-over-title">
-            <span className="result-icon result-icon--gold"><Crown size={22} fill="currentColor" /></span>
-            <p className="eyebrow eyebrow--muted">THAT’S A WRAP</p>
-            <h2 id="game-over-title">{gameOver.winner?.playerName ?? 'Everyone'} <em>takes the crown!</em></h2>
-            <p>Thanks for making questionable art with us.</p>
-            <div className="result-leaderboard">
-              {gameOver.leaderboard.map((entry, index) => (
-                <div key={entry.playerId}><span>{index + 1}</span><strong>{entry.playerName}</strong><b>{entry.score} pts</b></div>
+        gameWinner?.playerId === playerId ? (
+          <div className="winner-celebration">
+            <div className="winner-confetti" aria-hidden="true">
+              {winnerConfetti.map((piece, index) => (
+                <span
+                  className={`winner-confetti-piece winner-confetti-piece--${index % 3}`}
+                  key={index}
+                  style={piece}
+                />
               ))}
             </div>
-          </section>
-        </div>
+            <section className="winner-card" role="dialog" aria-modal="true" aria-labelledby="game-over-title">
+              <span className="winner-crown"><Crown size={30} fill="currentColor" /></span>
+              <p className="eyebrow">THE CROWD GOES WILD</p>
+              <h2 id="game-over-title"><span>YOU</span> <em>WON!</em></h2>
+              <p className="winner-copy">A little chaos. A lot of talent. The crown is yours.</p>
+              <div className="winner-score">
+                <Sparkles size={20} aria-hidden="true" />
+                <span>FINAL SCORE</span>
+                <strong>{gameWinner.score.toLocaleString()}</strong>
+                <small>PTS</small>
+              </div>
+              <div className="result-leaderboard">
+                {gameOver.leaderboard.slice(0, 3).map((entry, index) => (
+                  <div key={entry.playerId}><span>{index + 1}</span><strong>{entry.playerName}</strong><b>{entry.score} pts</b></div>
+                ))}
+              </div>
+              <p className="winner-signoff">Take a screenshot. Your friends will want proof.</p>
+              {createRoomAction}
+            </section>
+            <p className="winner-footer">DOODLE CLUB <span>·</span> ONE VERY WELL-EARNED CROWN</p>
+          </div>
+        ) : gameWinner ? (
+          <div className="loser-celebration">
+            <div className="loser-particles" aria-hidden="true">
+              {loserParticles.map((particle, index) => (
+                <span
+                  className={`loser-particle loser-particle--${index % 4}`}
+                  key={index}
+                  style={particle}
+                >
+                  {index % 3 === 0 ? '✳' : index % 3 === 1 ? '✦' : '·'}
+                </span>
+              ))}
+            </div>
+            <section className="loser-card" role="dialog" aria-modal="true" aria-labelledby="game-over-title">
+              <span className="loser-icon"><CloudRain size={27} /></span>
+              <p className="eyebrow">EVERY ARTIST HAS AN OFF DAY</p>
+              <h2 id="game-over-title"><span>So close.</span> <em>So doodle.</em></h2>
+              <p className="loser-copy">
+                {winnerName} took the crown this time. Your next sketch can change everything.
+              </p>
+              <div className="loser-score">
+                <div>
+                  <span>YOUR SCORE</span>
+                  <strong>{player?.score.toLocaleString() ?? '0'}</strong>
+                </div>
+                <i aria-hidden="true" />
+                <div>
+                  <span>THIS ROUND&apos;S MVP</span>
+                  <strong>{winnerName}</strong>
+                </div>
+              </div>
+              <div className="result-leaderboard">
+                {gameOver.leaderboard.slice(0, 3).map((entry, index) => (
+                  <div key={entry.playerId}><span>{index + 1}</span><strong>{entry.playerName}</strong><b>{entry.score} pts</b></div>
+                ))}
+              </div>
+              <p className="loser-signoff">Every great comeback starts with a questionable drawing.</p>
+              {createRoomAction}
+            </section>
+            <p className="loser-footer">DOODLE CLUB <span>·</span> THE NEXT MASTERPIECE IS YOURS</p>
+          </div>
+        ) : (
+          <div className="modal-backdrop" role="presentation">
+            <section className="result-modal result-modal--winner" role="dialog" aria-modal="true" aria-labelledby="game-over-title">
+              <span className="result-icon result-icon--gold"><Crown size={22} fill="currentColor" /></span>
+              <p className="eyebrow eyebrow--muted">THAT’S A WRAP</p>
+              <h2 id="game-over-title">{winnerName} <em>takes the crown!</em></h2>
+              <p>Thanks for making questionable art with us.</p>
+              <div className="result-leaderboard">
+                {gameOver.leaderboard.map((entry, index) => (
+                  <div key={entry.playerId}><span>{index + 1}</span><strong>{entry.playerName}</strong><b>{entry.score} pts</b></div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )
       )}
     </main>
   );

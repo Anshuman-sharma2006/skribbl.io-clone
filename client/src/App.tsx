@@ -42,6 +42,7 @@ function App() {
     })),
   );
   const [playerName, setPlayerName] = useState(getSavedName);
+  const [hasEnteredName, setHasEnteredName] = useState(false);
   const [publicRooms, setPublicRooms] = useState<PublicRoom[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(false);
   const [roomsError, setRoomsError] = useState<string | null>(null);
@@ -179,10 +180,12 @@ function App() {
             <HomeScreen
               connection={session.connection}
               playerName={playerName}
+              initiallyEnteredName={hasEnteredName}
               rooms={publicRooms}
               roomsLoading={roomsLoading}
               roomsError={roomsError}
               onPlayerNameChange={setPlayerName}
+              onNameEntered={() => setHasEnteredName(true)}
               onRefreshRooms={() => void refreshRooms()}
               onCreateRoom={handleCreateRoom}
               onJoinRoom={handleJoinRoom}
@@ -214,6 +217,7 @@ function App() {
               messages={session.messages}
               drawingActions={session.drawingActions}
               remainingSeconds={session.remainingSeconds}
+              onLeaveRoom={session.leaveRoom}
               onChooseWord={session.chooseWord}
               onGuess={session.sendGuess}
               onChat={session.sendChat}
