@@ -2094,6 +2094,8 @@
   min-width: 180px;
   border-color: transparent;
   color: #fff;
+  background: var(--purple);
+  box-shadow: 0 4px 0 var(--purple-dark);
 }
 
 .vs-waiting {
