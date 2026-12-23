@@ -63,8 +63,7 @@ Run these from the appropriate `server` or `client` directory:
 ## Architecture and game flow
 
 For diagrams and a walkthrough of drawing synchronization, rounds and scoring,
-Socket.IO events, guess matching, deployment, and the main code paths, see
-[Architecture overview.md](Architecture overview.md).
+Socket.IO events, guess matching, deployment, and the main code paths, Vist Architecture overview.md 
 
 ## Deployment notes
 
