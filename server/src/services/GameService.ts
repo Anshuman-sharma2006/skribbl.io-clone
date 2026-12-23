@@ -37,6 +37,7 @@ export class GameService {
   startGame(room: Room, player: Player): void {
     this.assertHost(room, player);
     const game = room.startGame();
+    this.io.to(room.id).emit('room_state', room.toPublic());
     game.setWordOptions(this.wordService.getOptions(game.settings.wordCount));
     this.emitRoundStart(room);
   }
@@ -263,6 +264,24 @@ export class GameService {
     } else if (game.phase === 'game_over') {
       const leaderboard = game.getLeaderboard(room.getPlayers());
       this.io.to(player.socketId).emit('game_over', {
+        winner: leaderboard[0] ?? null,
+        leaderboard,
+      });
+    }
+  }
+
+  restoreSpectatorState(room: Room, socketId: string): void {
+    const game = room.game;
+    if (!game) {
+      throw new AppError('Game is unavailable.', 'GAME_UNAVAILABLE', 409);
+    }
+
+    this.io.to(socketId).emit('game_state', game.getPublicState(room.getPlayers()));
+    this.sendCanvasState(room, socketId);
+
+    if (game.phase === 'game_over') {
+      const leaderboard = game.getLeaderboard(room.getPlayers());
+      this.io.to(socketId).emit('game_over', {
         winner: leaderboard[0] ?? null,
         leaderboard,
       });

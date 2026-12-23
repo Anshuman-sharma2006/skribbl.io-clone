@@ -2,9 +2,13 @@ import type { Server, Socket } from 'socket.io';
 import type {
   DrawingAction,
   LeaderboardEntry,
+  PlayerAvatarId,
+  PlayerReport,
   PublicGameState,
   PublicPlayer,
+  ReportReason,
   RoomSettings,
+  VoteKickState,
 } from './domain.js';
 
 export interface AckResponse<T = undefined> {
@@ -20,12 +24,14 @@ export type Ack<T = undefined> = (response: AckResponse<T>) => void;
 
 export interface CreateRoomPayload {
   hostName: string;
+  avatarId?: PlayerAvatarId;
   settings?: Partial<RoomSettings>;
 }
 
 export interface JoinRoomPayload {
   roomId: string;
   playerName: string;
+  avatarId?: PlayerAvatarId;
 }
 
 export interface WordChoicePayload {
@@ -68,6 +74,26 @@ export interface ClientToServerEvents {
   draw_undo: (payload: Record<string, never>, ack?: Ack) => void;
   get_canvas_state: (payload: Record<string, never>, ack?: Ack) => void;
   get_public_rooms: (payload: Record<string, never>, ack?: Ack<PublicRoom[]>) => void;
+  spectate_room: (
+    payload: { roomId: string },
+    ack?: Ack<SpectatorJoinedData>,
+  ) => void;
+  open_vs_screen: (payload: Record<string, never>, ack?: Ack) => void;
+  close_vs_screen: (payload: Record<string, never>, ack?: Ack) => void;
+  kick_player: (payload: { targetPlayerId: string }, ack?: Ack) => void;
+  ban_player: (payload: { targetPlayerId: string }, ack?: Ack) => void;
+  report_player: (
+    payload: { targetPlayerId: string; reason: ReportReason },
+    ack?: Ack,
+  ) => void;
+  get_room_reports: (
+    payload: Record<string, never>,
+    ack?: Ack<PlayerReport[]>,
+  ) => void;
+  vote_kick_player: (
+    payload: { targetPlayerId: string },
+    ack?: Ack<VoteKickState>,
+  ) => void;
 }
 
 export interface RoomJoinedData {
@@ -79,6 +105,7 @@ export interface RoomJoinedData {
     id: string;
     hostId: string;
     settings: RoomSettings;
+    vsScreenOpen: boolean;
     players: PublicPlayer[];
   };
 }
@@ -88,15 +115,27 @@ export interface PublicRoom {
   playerCount: number;
   maxPlayers: number;
   settings: RoomSettings;
+  canSpectate: boolean;
+}
+
+export interface SpectatorJoinedData {
+  room: RoomJoinedData['room'];
 }
 
 export interface ServerToClientEvents {
   error: (payload: { code: string; message: string }) => void;
   resume_rejected: () => void;
   room_joined: (payload: RoomJoinedData) => void;
+  spectator_joined: (payload: SpectatorJoinedData) => void;
   player_joined: (payload: { player: PublicPlayer; players: PublicPlayer[] }) => void;
   player_left: (payload: { playerId: string; players: PublicPlayer[] }) => void;
   room_state: (payload: RoomJoinedData['room']) => void;
+  reports_updated: (payload: PlayerReport[]) => void;
+  vote_kick_states: (payload: VoteKickState[]) => void;
+  removed_from_room: (payload: {
+    reason: 'kick' | 'ban' | 'vote-kick';
+    message: string;
+  }) => void;
   game_state: (payload: PublicGameState) => void;
   round_start: (payload: {
     drawerId: string;
@@ -152,6 +191,7 @@ export interface InterServerEvents {
 export interface SocketData {
   roomId?: string;
   playerId?: string;
+  spectatorRoomId?: string;
 }
 
 export type AppServer = Server<

@@ -19,6 +19,7 @@ export class Room {
   readonly settings: RoomSettings;
   readonly players = new Map<string, Player>();
   game: Game | null = null;
+  vsScreenOpen = false;
   drawingHistory: DrawingAction[] = [];
 
   constructor({ id, hostId, settings }: RoomOptions) {
@@ -81,6 +82,7 @@ export class Room {
       this.getPlayers().map((player) => player.id),
     );
     game.start();
+    this.vsScreenOpen = false;
     this.game = game;
     this.drawingHistory = [];
     return game;
@@ -90,12 +92,14 @@ export class Room {
     id: string;
     hostId: string;
     settings: RoomSettings;
+    vsScreenOpen: boolean;
     players: PublicPlayer[];
   } {
     return {
       id: this.id,
       hostId: this.hostId,
       settings: { ...this.settings },
+      vsScreenOpen: this.vsScreenOpen,
       players: this.getPlayers().map((player) => player.toPublic()),
     };
   }

@@ -4,7 +4,11 @@ import { GameScreen } from './features/game/GameScreen';
 import { HomeScreen } from './features/room/HomeScreen';
 import { RoomLobby } from './features/room/RoomLobby';
 import { useGameSession } from './hooks/useGameSession';
-import type { PublicRoom, RoomSettings } from './types/game';
+import type {
+  PlayerAvatarId,
+  PublicRoom,
+  RoomSettings,
+} from './types/game';
 import './App.css';
 
 function getSavedName(): string {
@@ -94,14 +98,26 @@ function App() {
     offline: 'Offline',
   }[session.connection];
 
-  const handleCreateRoom = async (name: string, settings: RoomSettings) => {
+  const handleCreateRoom = async (
+    name: string,
+    avatarId: PlayerAvatarId,
+    settings: RoomSettings,
+  ) => {
     setPlayerName(name);
-    await session.createRoom(name, settings);
+    await session.createRoom(name, avatarId, settings);
   };
 
-  const handleJoinRoom = async (name: string, roomId: string) => {
+  const handleJoinRoom = async (
+    name: string,
+    roomId: string,
+    avatarId: PlayerAvatarId,
+  ) => {
     setPlayerName(name);
-    await session.joinRoom(roomId, name);
+    await session.joinRoom(roomId, name, avatarId);
+  };
+
+  const handleSpectateRoom = async (roomId: string) => {
+    await session.spectateRoom(roomId);
   };
 
   const handleReturnToRoomScreen = useCallback(() => {
@@ -195,6 +211,7 @@ function App() {
               onRefreshRooms={() => void refreshRooms()}
               onCreateRoom={handleCreateRoom}
               onJoinRoom={handleJoinRoom}
+              onSpectateRoom={handleSpectateRoom}
             />
           ) : !session.gameState || session.gameState.phase === 'lobby' ? (
             session.playerId ? (
@@ -202,6 +219,15 @@ function App() {
                 room={session.room}
                 playerId={session.playerId}
                 onStartGame={session.startGame}
+                onOpenVsScreen={session.openVsScreen}
+                onCloseVsScreen={session.closeVsScreen}
+                onKickPlayer={session.kickPlayer}
+                onBanPlayer={session.banPlayer}
+                onReportPlayer={session.reportPlayer}
+                onGetRoomReports={session.getRoomReports}
+                onVoteKickPlayer={session.voteKickPlayer}
+                reports={session.reports}
+                voteKickStates={session.voteKickStates}
                 onLeaveRoom={session.leaveRoom}
               />
             ) : (
@@ -211,10 +237,11 @@ function App() {
                 <p>Getting your seat ready.</p>
               </main>
             )
-          ) : session.playerId ? (
+          ) : session.playerId || session.isSpectator ? (
             <GameScreen
               room={session.room}
-              playerId={session.playerId}
+              playerId={session.playerId ?? ''}
+              isSpectator={session.isSpectator}
               gameState={session.gameState}
               wordOptions={session.wordOptions}
               secretWord={session.secretWord}

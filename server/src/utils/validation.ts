@@ -3,11 +3,48 @@ import {
   MAX_PLAYER_NAME_LENGTH,
   ROOM_LIMITS,
 } from '../config/constants.js';
-import type { RoomSettings, WordMode } from '../types/domain.js';
+import type {
+  PlayerAvatarId,
+  ReportReason,
+  RoomSettings,
+  WordMode,
+} from '../types/domain.js';
 import { AppError } from './errors.js';
+
+const PLAYER_AVATARS = new Set<PlayerAvatarId>([
+  'frog',
+  'cat',
+  'fox',
+  'robot',
+  'ghost',
+]);
+const REPORT_REASONS = new Set<ReportReason>([
+  'harassment',
+  'offensive-name',
+  'spam',
+  'cheating',
+  'other',
+]);
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function validatePlayerAvatar(value: unknown): PlayerAvatarId {
+  if (value === undefined) {
+    return 'frog';
+  }
+  if (typeof value !== 'string' || !PLAYER_AVATARS.has(value as PlayerAvatarId)) {
+    throw new AppError('Choose a valid player avatar.', 'VALIDATION_ERROR', 400);
+  }
+  return value as PlayerAvatarId;
+}
+
+export function validateReportReason(value: unknown): ReportReason {
+  if (typeof value !== 'string' || !REPORT_REASONS.has(value as ReportReason)) {
+    throw new AppError('Choose a valid report reason.', 'VALIDATION_ERROR', 400);
+  }
+  return value as ReportReason;
 }
 
 export function normalizeWord(value: unknown): string {
@@ -82,10 +119,26 @@ export function validateSettings(value: unknown): RoomSettings {
     hints: input.hints ?? DEFAULT_ROOM_SETTINGS.hints,
     wordMode: input.wordMode ?? DEFAULT_ROOM_SETTINGS.wordMode,
     isPrivate: input.isPrivate ?? DEFAULT_ROOM_SETTINGS.isPrivate,
+    allowSpectators:
+      input.allowSpectators ?? DEFAULT_ROOM_SETTINGS.allowSpectators,
   };
 
   if (typeof settings.isPrivate !== 'boolean') {
     throw new AppError('isPrivate must be a boolean.', 'VALIDATION_ERROR', 400);
+  }
+  if (typeof settings.allowSpectators !== 'boolean') {
+    throw new AppError(
+      'allowSpectators must be a boolean.',
+      'VALIDATION_ERROR',
+      400,
+    );
+  }
+  if (settings.isPrivate && settings.allowSpectators) {
+    throw new AppError(
+      'Private rooms cannot allow spectators.',
+      'VALIDATION_ERROR',
+      400,
+    );
   }
 
   return {
@@ -121,5 +174,6 @@ export function validateSettings(value: unknown): RoomSettings {
     ),
     wordMode: validateWordMode(settings.wordMode),
     isPrivate: settings.isPrivate,
+    allowSpectators: settings.allowSpectators,
   };
 }

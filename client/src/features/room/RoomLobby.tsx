@@ -10,12 +10,30 @@ import {
   Sparkles,
   UsersRound,
 } from 'lucide-react';
-import type { RoomData } from '../../types/game';
+import type {
+  PlayerReport,
+  ReportReason,
+  RoomData,
+  VoteKickState,
+} from '../../types/game';
+import { VsScreen } from './VsScreen';
 
 interface RoomLobbyProps {
   room: RoomData;
   playerId: string;
   onStartGame: () => Promise<void>;
+  onOpenVsScreen: () => Promise<void>;
+  onCloseVsScreen: () => Promise<void>;
+  onKickPlayer: (targetPlayerId: string) => Promise<void>;
+  onBanPlayer: (targetPlayerId: string) => Promise<void>;
+  onReportPlayer: (
+    targetPlayerId: string,
+    reason: ReportReason,
+  ) => Promise<void>;
+  onGetRoomReports: () => Promise<PlayerReport[]>;
+  onVoteKickPlayer: (targetPlayerId: string) => Promise<unknown>;
+  reports: PlayerReport[];
+  voteKickStates: VoteKickState[];
   onLeaveRoom: () => void;
 }
 
@@ -25,6 +43,15 @@ export function RoomLobby({
   room,
   playerId,
   onStartGame,
+  onOpenVsScreen,
+  onCloseVsScreen,
+  onKickPlayer,
+  onBanPlayer,
+  onReportPlayer,
+  onGetRoomReports,
+  onVoteKickPlayer,
+  reports,
+  voteKickStates,
   onLeaveRoom,
 }: RoomLobbyProps) {
   const [copied, setCopied] = useState(false);
@@ -45,16 +72,16 @@ export function RoomLobby({
     }
   }
 
-  async function startGame() {
+  async function reviewLineup() {
     setStarting(true);
     setError(null);
     try {
-      await onStartGame();
+      await onOpenVsScreen();
     } catch (requestError) {
       setError(
         requestError instanceof Error
           ? requestError.message
-          : 'Could not start the game.',
+          : 'Could not open the player lineup.',
       );
     } finally {
       setStarting(false);
@@ -141,19 +168,35 @@ export function RoomLobby({
             <div><dt>Hints</dt><dd>{room.settings.hints === 0 ? 'Off' : room.settings.hints}</dd></div>
             <div><dt>Word mode</dt><dd className="capitalize">{room.settings.wordMode}</dd></div>
             <div><dt>Room size</dt><dd>{room.settings.maxPlayers} players</dd></div>
+            <div><dt>Spectators</dt><dd>{room.settings.allowSpectators ? 'Allowed' : 'Off'}</dd></div>
           </dl>
           <div className="lobby-tip">
             <span className="tip-mark">!</span>
             <p>Good art is optional. <strong>Confidence is not.</strong></p>
           </div>
           {error && <p className="inline-error" role="alert">{error}</p>}
-          <button className="button button--primary button--wide lobby-start" type="button" onClick={() => void startGame()} disabled={!canStart}>
-            {starting ? 'Getting the easels ready…' : isHost ? 'Start the game' : 'Waiting for the host'}
+          <button className="button button--primary button--wide lobby-start" type="button" onClick={() => void reviewLineup()} disabled={!canStart}>
+            {starting ? 'Getting the lineup ready…' : isHost ? 'Start game' : 'Waiting for the host'}
             <Play size={16} fill="currentColor" />
           </button>
           {!isHost && <p className="button-hint">Only the host can start the game.</p>}
         </aside>
       </div>
+      {room.vsScreenOpen && (
+        <VsScreen
+          room={room}
+          playerId={playerId}
+          voteKickStates={voteKickStates}
+          reports={reports}
+          onGetRoomReports={onGetRoomReports}
+          onClose={onCloseVsScreen}
+          onStartGame={onStartGame}
+          onKickPlayer={onKickPlayer}
+          onBanPlayer={onBanPlayer}
+          onReportPlayer={onReportPlayer}
+          onVoteKickPlayer={onVoteKickPlayer}
+        />
+      )}
     </main>
   );
 }

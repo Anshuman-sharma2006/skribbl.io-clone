@@ -16,6 +16,7 @@ import type {
   PublicGameState,
   PublicRoom,
   RoomJoinedData,
+  SpectatorJoinedData,
   ServerToClientEvents,
 } from '../../src/types/events.js';
 
@@ -318,6 +319,302 @@ describe('server integration', () => {
       error: { code: 'NOT_ENOUGH_PLAYERS' },
     });
     expect(room.room.players).toHaveLength(1);
+  });
+
+  it('allows spectators in opted-in public games and rejects private or disabled rooms', async () => {
+    const host = await connectSocket();
+    const guest = await connectSocket();
+    const spectator = await connectSocket();
+    const publicRoom = await createRoom(host, 'Public Host', {
+      allowSpectators: true,
+    });
+    await joinRoom(guest, publicRoom.roomId, 'Public Guest');
+    const round = await startGame(host, guest);
+    const drawingWord = round.wordOptions[0];
+    if (!drawingWord) {
+      throw new Error('The game did not provide a word option.');
+    }
+
+    const listedRoomsResponse = await fetch(`${serverUrl}/api/rooms`);
+    const listedRooms = (
+      (await listedRoomsResponse.json()) as { rooms: PublicRoom[] }
+    ).rooms;
+    expect(listedRooms).toContainEqual(
+      expect.objectContaining({
+        id: publicRoom.roomId,
+        canSpectate: true,
+      }),
+    );
+
+    const spectatorJoined = waitForEvent<SpectatorJoinedData>(
+      spectator,
+      'spectator_joined',
+    );
+    const spectatorGameState = waitForEvent<PublicGameState>(
+      spectator,
+      'game_state',
+    );
+    const spectatorCanvas = waitForEvent<{ actions: unknown[] }>(
+      spectator,
+      'canvas_state',
+    );
+    let receivedPrivateWord = false;
+    const privateWordListener = () => {
+      receivedPrivateWord = true;
+    };
+    spectator.on('word_options', privateWordListener);
+    spectator.on('drawer_word', privateWordListener);
+
+    const spectateResponse = await emitAck(spectator, 'spectate_room', {
+      roomId: publicRoom.roomId,
+    });
+    expect(spectateResponse.ok).toBe(true);
+    const [joinedData, gameState, canvas] = await Promise.all([
+      spectatorJoined,
+      spectatorGameState,
+      spectatorCanvas,
+    ]);
+    expect(joinedData.room.players).toHaveLength(2);
+    expect(gameState.phase).toBe('word_selection');
+    expect(canvas.actions).toEqual([]);
+    expect(spectateResponse.data).toMatchObject({
+      room: { id: publicRoom.roomId, players: expect.any(Array) },
+    });
+    const spectatorWordChosen = waitForEvent<{ drawerId: string }>(
+      spectator,
+      'word_chosen',
+    );
+    const spectatorDrawData = waitForEvent<{
+      action: string;
+      strokeId: string;
+    }>(spectator, 'draw_data');
+    expect(
+      (await emitAck(host, 'word_chosen', { word: drawingWord })).ok,
+    ).toBe(true);
+    expect(await spectatorWordChosen).toMatchObject({
+      drawerId: publicRoom.playerId,
+    });
+    expect(
+      (
+        await emitAck(host, 'draw_start', {
+          x: 0.1,
+          y: 0.2,
+          color: '#ff0000',
+          size: 8,
+          strokeId: 'spectator-live-stroke',
+        })
+      ).ok,
+    ).toBe(true);
+    expect(await spectatorDrawData).toMatchObject({
+      action: 'start',
+      strokeId: 'spectator-live-stroke',
+    });
+    expect(
+      await emitAck(spectator, 'chat', { text: 'I am only watching.' }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'NOT_IN_ROOM' },
+    });
+    const anotherHost = await connectSocket();
+    const anotherRoom = await createRoom(anotherHost, 'Another Room');
+    expect(
+      await emitAck(spectator, 'join_room', {
+        roomId: anotherRoom.roomId,
+        playerName: 'Spectator',
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'SPECTATOR_ACTIVE' },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    spectator.off('word_options', privateWordListener);
+    spectator.off('drawer_word', privateWordListener);
+    expect(receivedPrivateWord).toBe(false);
+
+    const privateHost = await connectSocket();
+    const privateGuest = await connectSocket();
+    const privateWatcher = await connectSocket();
+    const privateRoom = await createRoom(privateHost, 'Private Host', {
+      isPrivate: true,
+    });
+    await joinRoom(privateGuest, privateRoom.roomId, 'Private Guest');
+    await startGame(privateHost, privateGuest);
+    expect(
+      await emitAck(privateWatcher, 'spectate_room', {
+        roomId: privateRoom.roomId,
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'SPECTATING_DISABLED' },
+    });
+    expect(listedRooms.map((room) => room.id)).not.toContain(privateRoom.roomId);
+
+    const disabledHost = await connectSocket();
+    const disabledGuest = await connectSocket();
+    const disabledWatcher = await connectSocket();
+    const disabledRoom = await createRoom(disabledHost, 'No Spectators');
+    await joinRoom(disabledGuest, disabledRoom.roomId, 'Guest');
+    await startGame(disabledHost, disabledGuest);
+    expect(
+      await emitAck(disabledWatcher, 'spectate_room', {
+        roomId: disabledRoom.roomId,
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'SPECTATING_DISABLED' },
+    });
+
+    const invalidPrivateRoom = await connectSocket();
+    expect(
+      await emitAck(invalidPrivateRoom, 'create_room', {
+        hostName: 'Invalid Private',
+        settings: { isPrivate: true, allowSpectators: true },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'VALIDATION_ERROR' },
+    });
+  });
+
+  it('synchronizes the VS screen and enforces room moderation actions', async () => {
+    const host = await connectSocket();
+    const alice = await connectSocket();
+    const bob = await connectSocket();
+    const charlie = await connectSocket();
+    const hostRoom = await createRoom(host, 'Host', { maxPlayers: 6 });
+    const aliceRoom = await joinRoom(alice, hostRoom.roomId, 'Alice');
+    const bobRoom = await joinRoom(bob, hostRoom.roomId, 'Bob');
+    const charlieRoom = await joinRoom(charlie, hostRoom.roomId, 'Charlie');
+
+    expect(hostRoom.room.players[0]?.avatarId).toBe('frog');
+    expect(aliceRoom.room.players.find((player) => player.id === aliceRoom.playerId)?.avatarId)
+      .toBe('frog');
+
+    const guestVsState = waitForEvent<{ vsScreenOpen: boolean }>(
+      bob,
+      'room_state',
+    );
+    const hostOpenResponse = await emitAck(host, 'open_vs_screen', {});
+    expect(hostOpenResponse.ok).toBe(true);
+    expect(await guestVsState).toMatchObject({ vsScreenOpen: true });
+
+    const hostReports = waitForEvent<
+      Array<{ reporterName: string; targetPlayerName: string; reason: string }>
+    >(host, 'reports_updated');
+    let reportLeakedToBob = false;
+    const bobReportListener = () => {
+      reportLeakedToBob = true;
+    };
+    bob.on('reports_updated', bobReportListener);
+    const reportResponse = await emitAck(alice, 'report_player', {
+      targetPlayerId: charlieRoom.playerId,
+      reason: 'spam',
+    });
+    expect(reportResponse.ok).toBe(true);
+    expect(await hostReports).toEqual([
+      expect.objectContaining({
+        reporterName: 'Alice',
+        targetPlayerName: 'Charlie',
+        reason: 'spam',
+      }),
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    bob.off('reports_updated', bobReportListener);
+    expect(reportLeakedToBob).toBe(false);
+
+    const nonHostReports = await emitAck(alice, 'get_room_reports', {});
+    expect(nonHostReports).toMatchObject({
+      ok: false,
+      error: { code: 'HOST_ONLY' },
+    });
+    const nonHostKick = await emitAck(alice, 'kick_player', {
+      targetPlayerId: charlieRoom.playerId,
+    });
+    expect(nonHostKick).toMatchObject({
+      ok: false,
+      error: { code: 'HOST_ONLY' },
+    });
+
+    const firstVoteState = waitForEvent<
+      Array<{ targetPlayerId: string; votes: number; votesNeeded: number }>
+    >(alice, 'vote_kick_states');
+    const firstVote = await emitAck(host, 'vote_kick_player', {
+      targetPlayerId: charlieRoom.playerId,
+    });
+    expect(firstVote).toMatchObject({
+      ok: true,
+      data: {
+        targetPlayerId: charlieRoom.playerId,
+        votes: 1,
+        votesNeeded: 2,
+      },
+    });
+    expect(await firstVoteState).toContainEqual({
+      targetPlayerId: charlieRoom.playerId,
+      votes: 1,
+      votesNeeded: 2,
+    });
+
+    let targetReceivedRoomStateAfterRemoval = false;
+    const roomStateListener = () => {
+      targetReceivedRoomStateAfterRemoval = true;
+    };
+    charlie.on('room_state', roomStateListener);
+    const removedByVote = waitForEvent<{ reason: string }>(
+      charlie,
+      'removed_from_room',
+    );
+    const secondVote = await emitAck(alice, 'vote_kick_player', {
+      targetPlayerId: charlieRoom.playerId,
+    });
+    expect(secondVote).toMatchObject({
+      ok: true,
+      data: {
+        targetPlayerId: charlieRoom.playerId,
+        votes: 2,
+        votesNeeded: 2,
+      },
+    });
+    expect(await removedByVote).toMatchObject({ reason: 'vote-kick' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    charlie.off('room_state', roomStateListener);
+    expect(targetReceivedRoomStateAfterRemoval).toBe(false);
+
+    const removedByKick = waitForEvent<{ reason: string }>(bob, 'removed_from_room');
+    const kickResponse = await emitAck(host, 'kick_player', {
+      targetPlayerId: bobRoom.playerId,
+    });
+    expect(kickResponse.ok).toBe(true);
+    expect(await removedByKick).toMatchObject({ reason: 'kick' });
+
+    const rejoinedBob = await joinRoom(bob, hostRoom.roomId, 'Bob');
+    expect(rejoinedBob.room.players.some((player) => player.id === rejoinedBob.playerId))
+      .toBe(true);
+
+    const removedByBan = waitForEvent<{ reason: string }>(alice, 'removed_from_room');
+    const banResponse = await emitAck(host, 'ban_player', {
+      targetPlayerId: aliceRoom.playerId,
+    });
+    expect(banResponse.ok).toBe(true);
+    expect(await removedByBan).toMatchObject({ reason: 'ban' });
+    expect(
+      await emitAck(alice, 'join_room', {
+        roomId: hostRoom.roomId,
+        playerName: 'ALICE',
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'PLAYER_BANNED' },
+    });
+
+    expect(
+      await emitAck(bob, 'vote_kick_player', {
+        targetPlayerId: hostRoom.playerId,
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'HOST_PROTECTED' },
+    });
   });
 
   it('runs a complete game with drawing, chat, guesses, scoring, and game over', async () => {

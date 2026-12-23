@@ -7,6 +7,7 @@ import {
   Crown,
   DoorOpen,
   Eraser,
+  Eye,
   Flame,
   Lightbulb,
   RotateCcw,
@@ -27,6 +28,7 @@ import type {
 interface GameScreenProps {
   room: RoomData;
   playerId: string;
+  isSpectator: boolean;
   gameState: PublicGameState | null;
   wordOptions: string[];
   secretWord: string | null;
@@ -81,6 +83,7 @@ const loserParticles = Array.from({ length: 32 }, (_, index) => ({
 export function GameScreen({
   room,
   playerId,
+  isSpectator,
   gameState,
   wordOptions,
   secretWord,
@@ -108,9 +111,12 @@ export function GameScreen({
   const drawer = room.players.find((entry) => entry.id === gameState?.drawerId);
   const isDrawer = gameState?.drawerId === playerId;
   const canDraw =
-    gameState?.phase === 'drawing' && isDrawer;
+    !isSpectator && gameState?.phase === 'drawing' && isDrawer;
   const canGuess =
-    gameState?.phase === 'drawing' && !canDraw && !player?.hasGuessed;
+    !isSpectator &&
+    gameState?.phase === 'drawing' &&
+    !canDraw &&
+    !player?.hasGuessed;
   const remainingTime =
     remainingSeconds ?? gameState?.remainingSeconds ?? 0;
   const sortedPlayers = useMemo(
@@ -149,6 +155,12 @@ export function GameScreen({
 
   return (
     <main className="game-page">
+      {isSpectator && (
+        <div className="spectator-banner" role="status">
+          <Eye size={16} />
+          You’re watching this public game. Spectators can view but not play.
+        </div>
+      )}
       <section className="game-topline">
         <div className="round-chip">
           <span className="round-chip-mark"><Sparkles size={14} /></span>
@@ -328,7 +340,10 @@ export function GameScreen({
             key={`${gameState?.round ?? 0}-${Boolean(canGuess)}`}
             messages={messages}
             canGuess={Boolean(canGuess)}
-            canChat={Boolean(gameState && gameState.phase !== 'game_over')}
+            canChat={
+              !isSpectator &&
+              Boolean(gameState && gameState.phase !== 'game_over')
+            }
             onGuess={onGuess}
             onChat={onChat}
           />
@@ -353,7 +368,39 @@ export function GameScreen({
       )}
 
       {gameOver && (
-        gameWinner?.playerId === playerId ? (
+        isSpectator ? (
+          <div className="modal-backdrop" role="presentation">
+            <section
+              className="result-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="spectator-game-over-title"
+            >
+              <span className="result-icon"><Eye size={22} /></span>
+              <p className="eyebrow eyebrow--muted">LIVE GAME COMPLETE</p>
+              <h2 id="spectator-game-over-title">Final standings</h2>
+              <div className="result-leaderboard">
+                {gameOver.leaderboard.map((entry, index) => (
+                  <div key={entry.playerId}>
+                    <span>{index + 1}</span>
+                    <strong>{entry.playerName}</strong>
+                    <b>{entry.score} pts</b>
+                  </div>
+                ))}
+              </div>
+              <div className="result-actions">
+                <button
+                  className="result-action result-action--primary"
+                  type="button"
+                  onClick={onLeaveRoom}
+                >
+                  <ArrowLeft size={16} />
+                  Back to open games
+                </button>
+              </div>
+            </section>
+          </div>
+        ) : gameWinner?.playerId === playerId ? (
           <div className="winner-celebration">
             <div className="winner-confetti" aria-hidden="true">
               {winnerConfetti.map((piece, index) => (

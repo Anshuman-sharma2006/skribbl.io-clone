@@ -136,6 +136,12 @@ export class SocketManager {
         players: room.getPlayers().map((entry) => entry.toPublic()),
       });
       this.io.to(room.id).emit('room_state', room.toPublic());
+      if (room.vsScreenOpen) {
+        this.io.to(room.id).emit(
+          'vote_kick_states',
+          this.roomManager.getVoteKickStates(room),
+        );
+      }
     }
   }
 }

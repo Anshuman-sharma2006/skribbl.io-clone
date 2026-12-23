@@ -1,4 +1,27 @@
 export type WordMode = 'normal' | 'hidden' | 'combination';
+export type PlayerAvatarId = 'frog' | 'cat' | 'fox' | 'robot' | 'ghost';
+export type ReportReason =
+  | 'harassment'
+  | 'offensive-name'
+  | 'spam'
+  | 'cheating'
+  | 'other';
+
+export interface PlayerReport {
+  id: string;
+  reporterPlayerId: string;
+  reporterName: string;
+  targetPlayerId: string;
+  targetPlayerName: string;
+  reason: ReportReason;
+  createdAt: string;
+}
+
+export interface VoteKickState {
+  targetPlayerId: string;
+  votes: number;
+  votesNeeded: number;
+}
 
 export interface RoomSettings {
   maxPlayers: number;
@@ -8,11 +31,13 @@ export interface RoomSettings {
   hints: number;
   wordMode: WordMode;
   isPrivate: boolean;
+  allowSpectators: boolean;
 }
 
 export interface PublicPlayer {
   id: string;
   name: string;
+  avatarId: PlayerAvatarId;
   isHost: boolean;
   score: number;
   hasGuessed: boolean;

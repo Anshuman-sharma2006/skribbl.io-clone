@@ -5,13 +5,23 @@ import {
   ArrowUpRight,
   Clock3,
   DoorOpen,
+  Eye,
   LockKeyhole,
   Palette,
   RefreshCw,
   Sparkles,
   UsersRound,
 } from 'lucide-react';
-import type { PublicRoom, RoomSettings } from '../../types/game';
+import chillFrogAvatar from '../../assets/chill_frog_avatar.jpeg';
+import neonGhostAvatar from '../../assets/neon_ghost_avatar.jpeg';
+import painterCatAvatar from '../../assets/painter_cat_avatar.jpeg';
+import pixelRobotAvatar from '../../assets/pixel_robot_avatar.jpeg';
+import sketchFoxAvatar from '../../assets/sketch_fox_avatar.jpeg';
+import type {
+  PlayerAvatarId,
+  PublicRoom,
+  RoomSettings,
+} from '../../types/game';
 
 interface HomeScreenProps {
   connection: 'connecting' | 'connected' | 'reconnecting' | 'offline';
@@ -23,8 +33,17 @@ interface HomeScreenProps {
   onPlayerNameChange: (name: string) => void;
   onNameEntered: () => void;
   onRefreshRooms: () => void;
-  onCreateRoom: (name: string, settings: RoomSettings) => Promise<void>;
-  onJoinRoom: (name: string, roomId: string) => Promise<void>;
+  onCreateRoom: (
+    name: string,
+    avatarId: PlayerAvatarId,
+    settings: RoomSettings,
+  ) => Promise<void>;
+  onJoinRoom: (
+    name: string,
+    roomId: string,
+    avatarId: PlayerAvatarId,
+  ) => Promise<void>;
+  onSpectateRoom: (roomId: string) => Promise<void>;
 }
 
 const DEFAULT_SETTINGS: RoomSettings = {
@@ -35,7 +54,27 @@ const DEFAULT_SETTINGS: RoomSettings = {
   hints: 2,
   wordMode: 'normal',
   isPrivate: false,
+  allowSpectators: false,
 };
+
+const avatarOptions = [
+  { id: 'frog', name: 'Chill Frog', image: chillFrogAvatar },
+  { id: 'cat', name: 'Painter Cat', image: painterCatAvatar },
+  { id: 'fox', name: 'Sketch Fox', image: sketchFoxAvatar },
+  { id: 'robot', name: 'Pixel Robot', image: pixelRobotAvatar },
+  { id: 'ghost', name: 'Neon Ghost', image: neonGhostAvatar },
+] as const;
+
+type AvatarId = (typeof avatarOptions)[number]['id'];
+
+function getSavedAvatar(): AvatarId {
+  try {
+    const savedAvatar = window.localStorage.getItem('doodle-player-avatar');
+    return avatarOptions.find((avatar) => avatar.id === savedAvatar)?.id ?? 'frog';
+  } catch {
+    return 'frog';
+  }
+}
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
@@ -53,23 +92,35 @@ export function HomeScreen({
   onRefreshRooms,
   onCreateRoom,
   onJoinRoom,
+  onSpectateRoom,
 }: HomeScreenProps) {
   const [hasEnteredName, setHasEnteredName] = useState(initiallyEnteredName);
+  const [selectedAvatarId, setSelectedAvatarId] = useState<AvatarId>(getSavedAvatar);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const [joinCode, setJoinCode] = useState(
     new URLSearchParams(window.location.search).get('room')?.toUpperCase() ?? '',
   );
-  const [pendingAction, setPendingAction] = useState<'create' | 'join' | null>(
-    null,
-  );
+  const [pendingAction, setPendingAction] = useState<
+    'create' | 'join' | 'spectate' | null
+  >(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const entryHeadingRef = useRef<HTMLHeadingElement>(null);
+  const selectedAvatar =
+    avatarOptions.find((avatar) => avatar.id === selectedAvatarId) ?? avatarOptions[0];
 
   useEffect(() => {
     if (hasEnteredName) {
       entryHeadingRef.current?.focus({ preventScroll: true });
     }
   }, [hasEnteredName]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('doodle-player-avatar', selectedAvatarId);
+    } catch {
+      // The selected avatar remains available in component state if storage is disabled.
+    }
+  }, [selectedAvatarId]);
 
   const setSetting = <K extends keyof RoomSettings>(
     key: K,
@@ -95,7 +146,7 @@ export function HomeScreen({
     setPendingAction('create');
     setActionError(null);
     try {
-      await onCreateRoom(playerName.trim(), settings);
+      await onCreateRoom(playerName.trim(), selectedAvatarId, settings);
     } catch (error) {
       setActionError(getErrorMessage(error));
     } finally {
@@ -107,7 +158,23 @@ export function HomeScreen({
     setPendingAction('join');
     setActionError(null);
     try {
-      await onJoinRoom(playerName.trim(), code.trim().toUpperCase());
+      await onJoinRoom(
+        playerName.trim(),
+        code.trim().toUpperCase(),
+        selectedAvatarId,
+      );
+    } catch (error) {
+      setActionError(getErrorMessage(error));
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  async function spectateRoom(roomId: string) {
+    setPendingAction('spectate');
+    setActionError(null);
+    try {
+      await onSpectateRoom(roomId);
     } catch (error) {
       setActionError(getErrorMessage(error));
     } finally {
@@ -147,6 +214,31 @@ export function HomeScreen({
           <p className="name-gate-copy">
             Pick a name for your seat at the table. Your masterpiece can wait.
           </p>
+          <div className="avatar-picker" role="group" aria-label="Choose your doodle avatar">
+            <div className="avatar-preview" key={selectedAvatar.id}>
+              <img src={selectedAvatar.image} alt="" />
+              <span>YOUR DOODLE</span>
+            </div>
+            <div className="avatar-picker-controls">
+              <p className="avatar-picker-label">PICK YOUR DOODLE</p>
+              <strong>{selectedAvatar.name}</strong>
+              <p>Choose a little character for your seat.</p>
+              <div className="avatar-options">
+                {avatarOptions.map((avatar) => (
+                  <button
+                    className={`avatar-option${avatar.id === selectedAvatarId ? ' avatar-option--selected' : ''}`}
+                    type="button"
+                    key={avatar.id}
+                    aria-label={`Choose ${avatar.name}`}
+                    aria-pressed={avatar.id === selectedAvatarId}
+                    onClick={() => setSelectedAvatarId(avatar.id)}
+                  >
+                    <img src={avatar.image} alt="" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
           <form className="name-gate-form" onSubmit={continueToPlay}>
             <label htmlFor="player-name">YOUR NAME</label>
             <input
@@ -226,6 +318,7 @@ export function HomeScreen({
             </h2>
           </div>
           <div className="player-identity">
+            <img src={selectedAvatar.image} alt="" />
             <span>PLAYING AS</span>
             <strong>{playerName.trim()}</strong>
             <button className="text-button" type="button" onClick={editName}>
@@ -326,10 +419,38 @@ export function HomeScreen({
                   <input
                     type="checkbox"
                     checked={settings.isPrivate}
-                    onChange={(event) => setSetting('isPrivate', event.target.checked)}
+                    onChange={(event) => {
+                      const isPrivate = event.target.checked;
+                      setSettings((current) => ({
+                        ...current,
+                        isPrivate,
+                        allowSpectators: isPrivate
+                          ? false
+                          : current.allowSpectators,
+                      }));
+                    }}
                   />
                   <LockKeyhole size={15} />
                   Private invite room
+                </label>
+                <label
+                  className={`spectator-toggle${settings.isPrivate ? ' spectator-toggle--disabled' : ''}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={settings.allowSpectators}
+                    disabled={settings.isPrivate}
+                    onChange={(event) =>
+                      setSetting('allowSpectators', event.target.checked)
+                    }
+                  />
+                  <Eye size={15} />
+                  Allow public spectators
+                  <span>
+                    {settings.isPrivate
+                      ? 'Unavailable for private rooms'
+                      : 'Anyone can watch once the game starts'}
+                  </span>
                 </label>
               </div>
             </details>
@@ -429,6 +550,7 @@ export function HomeScreen({
                   <span><UsersRound size={13} /> {room.playerCount}/{room.maxPlayers} players</span>
                 </div>
                 <div className="room-meta">
+                  {room.canSpectate && <span className="room-live-badge">LIVE GAME</span>}
                   <span><Clock3 size={13} /> {room.settings.drawTime}s</span>
                   <span>{room.settings.rounds} rounds</span>
                 </div>
@@ -436,9 +558,14 @@ export function HomeScreen({
                   className="room-join-button"
                   type="button"
                   disabled={!canPlay}
-                  onClick={() => void joinRoom(room.id)}
+                  onClick={() =>
+                    void (room.canSpectate
+                      ? spectateRoom(room.id)
+                      : joinRoom(room.id))
+                  }
                 >
-                  Join <ArrowUpRight size={14} />
+                  {room.canSpectate ? 'Watch game' : 'Join'}
+                  {room.canSpectate ? <Eye size={14} /> : <ArrowUpRight size={14} />}
                 </button>
               </article>
             ))}

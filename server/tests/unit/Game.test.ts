@@ -12,6 +12,7 @@ function settings(overrides: Partial<RoomSettings> = {}): RoomSettings {
     hints: 2,
     wordMode: 'normal',
     isPrivate: false,
+    allowSpectators: false,
     ...overrides,
   };
 }

@@ -1,4 +1,11 @@
 export type WordMode = 'normal' | 'hidden' | 'combination';
+export type PlayerAvatarId = 'frog' | 'cat' | 'fox' | 'robot' | 'ghost';
+export type ReportReason =
+  | 'harassment'
+  | 'offensive-name'
+  | 'spam'
+  | 'cheating'
+  | 'other';
 
 export interface RoomSettings {
   maxPlayers: number;
@@ -8,11 +15,13 @@ export interface RoomSettings {
   hints: number;
   wordMode: WordMode;
   isPrivate: boolean;
+  allowSpectators: boolean;
 }
 
 export interface PublicPlayer {
   id: string;
   name: string;
+  avatarId: PlayerAvatarId;
   isHost: boolean;
   score: number;
   hasGuessed: boolean;
@@ -23,13 +32,31 @@ export interface PublicRoom {
   playerCount: number;
   maxPlayers: number;
   settings: RoomSettings;
+  canSpectate: boolean;
 }
 
 export interface RoomData {
   id: string;
   hostId: string;
   settings: RoomSettings;
+  vsScreenOpen: boolean;
   players: PublicPlayer[];
+}
+
+export interface PlayerReport {
+  id: string;
+  reporterPlayerId: string;
+  reporterName: string;
+  targetPlayerId: string;
+  targetPlayerName: string;
+  reason: ReportReason;
+  createdAt: string;
+}
+
+export interface VoteKickState {
+  targetPlayerId: string;
+  votes: number;
+  votesNeeded: number;
 }
 
 export interface RoomJoinedData {
@@ -37,6 +64,10 @@ export interface RoomJoinedData {
   playerId: string;
   resumeToken: string;
   isHost: boolean;
+  room: RoomData;
+}
+
+export interface SpectatorJoinedData {
   room: RoomData;
 }
 
@@ -184,6 +215,38 @@ export interface ClientToServerEvents {
     payload: Record<string, never>,
     ack?: (response: AckResponse<PublicRoom[]>) => void,
   ) => void;
+  spectate_room: (
+    payload: { roomId: string },
+    ack?: (response: AckResponse<SpectatorJoinedData>) => void,
+  ) => void;
+  open_vs_screen: (
+    payload: Record<string, never>,
+    ack?: (response: AckResponse) => void,
+  ) => void;
+  close_vs_screen: (
+    payload: Record<string, never>,
+    ack?: (response: AckResponse) => void,
+  ) => void;
+  kick_player: (
+    payload: { targetPlayerId: string },
+    ack?: (response: AckResponse) => void,
+  ) => void;
+  ban_player: (
+    payload: { targetPlayerId: string },
+    ack?: (response: AckResponse) => void,
+  ) => void;
+  report_player: (
+    payload: { targetPlayerId: string; reason: ReportReason },
+    ack?: (response: AckResponse) => void,
+  ) => void;
+  get_room_reports: (
+    payload: Record<string, never>,
+    ack?: (response: AckResponse<PlayerReport[]>) => void,
+  ) => void;
+  vote_kick_player: (
+    payload: { targetPlayerId: string },
+    ack?: (response: AckResponse<VoteKickState>) => void,
+  ) => void;
 }
 
 export interface ServerToClientEvents {
@@ -193,6 +256,7 @@ export interface ServerToClientEvents {
   error: (payload: { code: string; message: string }) => void;
   resume_rejected: () => void;
   room_joined: (payload: RoomJoinedData) => void;
+  spectator_joined: (payload: SpectatorJoinedData) => void;
   player_joined: (payload: {
     player: PublicPlayer;
     players: PublicPlayer[];
@@ -202,6 +266,12 @@ export interface ServerToClientEvents {
     players: PublicPlayer[];
   }) => void;
   room_state: (payload: RoomData) => void;
+  reports_updated: (payload: PlayerReport[]) => void;
+  vote_kick_states: (payload: VoteKickState[]) => void;
+  removed_from_room: (payload: {
+    reason: 'kick' | 'ban' | 'vote-kick';
+    message: string;
+  }) => void;
   game_state: (payload: PublicGameState) => void;
   round_start: (payload: {
     drawerId: string;

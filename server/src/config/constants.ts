@@ -21,6 +21,7 @@ export const DEFAULT_ROOM_SETTINGS = {
   hints: 2,
   wordMode: 'normal',
   isPrivate: false,
+  allowSpectators: false,
 } as const;
 
 export const MAX_PLAYER_NAME_LENGTH = 24;

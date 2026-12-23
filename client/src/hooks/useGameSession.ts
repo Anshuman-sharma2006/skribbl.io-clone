@@ -7,12 +7,17 @@ import type {
   ClientToServerEvents,
   DrawingAction,
   GameOverData,
+  PlayerAvatarId,
+  PlayerReport,
   PublicGameState,
   PublicRoom,
+  ReportReason,
   RoomSettings,
   RoomData,
   RoundEndData,
   ServerToClientEvents,
+  SpectatorJoinedData,
+  VoteKickState,
 } from '../types/game';
 
 type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -60,6 +65,7 @@ export function useGameSession() {
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [room, setRoom] = useState<RoomData | null>(null);
   const [playerId, setPlayerId] = useState<string | null>(null);
+  const [isSpectator, setIsSpectator] = useState(false);
   const [gameState, setGameState] = useState<PublicGameState | null>(null);
   const [wordOptions, setWordOptions] = useState<string[]>([]);
   const [secretWord, setSecretWord] = useState<string | null>(null);
@@ -68,6 +74,8 @@ export function useGameSession() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [drawingActions, setDrawingActions] = useState<DrawingAction[]>([]);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [reports, setReports] = useState<PlayerReport[]>([]);
+  const [voteKickStates, setVoteKickStates] = useState<VoteKickState[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -86,6 +94,7 @@ export function useGameSession() {
       clearResumeToken(socket);
       setRoom(null);
       setPlayerId(null);
+      setIsSpectator(false);
       setGameState(null);
       setWordOptions([]);
       setSecretWord(null);
@@ -98,6 +107,7 @@ export function useGameSession() {
       saveResumeToken(socket, payload.resumeToken);
       setRoom(payload.room);
       setPlayerId(payload.playerId);
+      setIsSpectator(false);
       setError(null);
       setGameState(null);
       setWordOptions([]);
@@ -106,6 +116,23 @@ export function useGameSession() {
       setGameOver(null);
       setMessages([]);
       setDrawingActions([]);
+      setReports([]);
+      setVoteKickStates([]);
+    });
+    socket.on('spectator_joined', (payload: SpectatorJoinedData) => {
+      setRoom(payload.room);
+      setPlayerId(null);
+      setIsSpectator(true);
+      setError(null);
+      setGameState(null);
+      setWordOptions([]);
+      setSecretWord(null);
+      setRoundEnd(null);
+      setGameOver(null);
+      setMessages([]);
+      setDrawingActions([]);
+      setReports([]);
+      setVoteKickStates([]);
     });
     socket.on('player_joined', (payload) => {
       setRoom((current) =>
@@ -125,6 +152,26 @@ export function useGameSession() {
       ]);
     });
     socket.on('room_state', (payload) => setRoom(payload));
+    socket.on('reports_updated', setReports);
+    socket.on('vote_kick_states', setVoteKickStates);
+    socket.on('removed_from_room', (payload) => {
+      clearResumeToken(socket);
+      setRoom(null);
+      setPlayerId(null);
+      setIsSpectator(false);
+      setGameState(null);
+      setWordOptions([]);
+      setSecretWord(null);
+      setRoundEnd(null);
+      setGameOver(null);
+      setMessages([]);
+      setDrawingActions([]);
+      setRemainingSeconds(null);
+      setReports([]);
+      setVoteKickStates([]);
+      setError(payload.message);
+      window.history.replaceState({}, '', window.location.pathname);
+    });
     socket.on('game_state', (payload) => {
       setGameState(payload);
       setRemainingSeconds(
@@ -258,11 +305,15 @@ export function useGameSession() {
   }, []);
 
   const createRoom = useCallback(
-    async (hostName: string, settings: Partial<RoomSettings>) => {
+    async (
+      hostName: string,
+      avatarId: PlayerAvatarId,
+      settings: Partial<RoomSettings>,
+    ) => {
       const socket = requireSocket();
       const response = await socket
         .timeout(10_000)
-        .emitWithAck('create_room', { hostName, settings });
+        .emitWithAck('create_room', { hostName, avatarId, settings });
       const data = readAcknowledgement(response);
       if (!data) throw new Error('The server did not return the new room.');
       return data;
@@ -271,14 +322,30 @@ export function useGameSession() {
   );
 
   const joinRoom = useCallback(
-    async (roomId: string, playerName: string) => {
+    async (
+      roomId: string,
+      playerName: string,
+      avatarId: PlayerAvatarId,
+    ) => {
       const socket = requireSocket();
       const response = await socket
         .timeout(10_000)
-        .emitWithAck('join_room', { roomId, playerName });
+        .emitWithAck('join_room', { roomId, playerName, avatarId });
       const data = readAcknowledgement(response);
       if (!data) throw new Error('The server did not return the joined room.');
       return data;
+    },
+    [requireSocket],
+  );
+
+  const spectateRoom = useCallback(
+    async (roomId: string) => {
+      const socket = requireSocket();
+      const response = await socket
+        .timeout(10_000)
+        .emitWithAck('spectate_room', { roomId });
+      const data = readAcknowledgement(response);
+      if (!data) throw new Error('The server did not start spectator mode.');
     },
     [requireSocket],
   );
@@ -290,6 +357,74 @@ export function useGameSession() {
       .emitWithAck('start_game', {});
     readAcknowledgement(response);
   }, [requireSocket]);
+
+  const openVsScreen = useCallback(async () => {
+    const socket = requireSocket();
+    const response = await socket
+      .timeout(10_000)
+      .emitWithAck('open_vs_screen', {});
+    readAcknowledgement(response);
+  }, [requireSocket]);
+
+  const closeVsScreen = useCallback(async () => {
+    const socket = requireSocket();
+    const response = await socket
+      .timeout(10_000)
+      .emitWithAck('close_vs_screen', {});
+    readAcknowledgement(response);
+  }, [requireSocket]);
+
+  const kickPlayer = useCallback(
+    async (targetPlayerId: string) => {
+      const socket = requireSocket();
+      const response = await socket
+        .timeout(10_000)
+        .emitWithAck('kick_player', { targetPlayerId });
+      readAcknowledgement(response);
+    },
+    [requireSocket],
+  );
+
+  const banPlayer = useCallback(
+    async (targetPlayerId: string) => {
+      const socket = requireSocket();
+      const response = await socket
+        .timeout(10_000)
+        .emitWithAck('ban_player', { targetPlayerId });
+      readAcknowledgement(response);
+    },
+    [requireSocket],
+  );
+
+  const reportPlayer = useCallback(
+    async (targetPlayerId: string, reason: ReportReason) => {
+      const socket = requireSocket();
+      const response = await socket
+        .timeout(10_000)
+        .emitWithAck('report_player', { targetPlayerId, reason });
+      readAcknowledgement(response);
+    },
+    [requireSocket],
+  );
+
+  const getRoomReports = useCallback(async (): Promise<PlayerReport[]> => {
+    const socket = requireSocket();
+    const response = await socket
+      .timeout(10_000)
+      .emitWithAck('get_room_reports', {});
+    return readAcknowledgement(response) ?? [];
+  }, [requireSocket]);
+
+  const voteKickPlayer = useCallback(
+    async (targetPlayerId: string) => {
+      const socket = requireSocket();
+      const response = await socket
+        .timeout(10_000)
+        .emitWithAck('vote_kick_player', { targetPlayerId });
+      return readAcknowledgement(response);
+    },
+    [requireSocket],
+  );
 
   const chooseWord = useCallback(
     async (word: string) => {
@@ -377,6 +512,7 @@ export function useGameSession() {
     socket?.disconnect();
     setRoom(null);
     setPlayerId(null);
+    setIsSpectator(false);
     setGameState(null);
     setWordOptions([]);
     setSecretWord(null);
@@ -385,6 +521,8 @@ export function useGameSession() {
     setMessages([]);
     setDrawingActions([]);
     setRemainingSeconds(null);
+    setReports([]);
+    setVoteKickStates([]);
     setError(null);
     window.history.replaceState({}, '', window.location.pathname);
     window.setTimeout(() => socket?.connect(), 250);
@@ -396,6 +534,7 @@ export function useGameSession() {
     connection,
     room,
     playerId,
+    isSpectator,
     gameState,
     wordOptions,
     secretWord,
@@ -404,11 +543,21 @@ export function useGameSession() {
     messages,
     drawingActions,
     remainingSeconds,
+    reports,
+    voteKickStates,
     error,
     clearError,
     createRoom,
     joinRoom,
+    spectateRoom,
     startGame,
+    openVsScreen,
+    closeVsScreen,
+    kickPlayer,
+    banPlayer,
+    reportPlayer,
+    getRoomReports,
+    voteKickPlayer,
     chooseWord,
     sendGuess,
     sendChat,
